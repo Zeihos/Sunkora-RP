@@ -64,6 +64,7 @@ new gIgnored[SUNKORA_MAX_PLAYERS][MAX_IGNORED_PLAYERS];
 
 // Economy and inventory are reset on every disconnect. Registration is not yet implemented.
 new gCash[SUNKORA_MAX_PLAYERS];
+new gTransferableCash[SUNKORA_MAX_PLAYERS];
 new gEnergy[SUNKORA_MAX_PLAYERS];
 new gWater[SUNKORA_MAX_PLAYERS];
 new gJob[SUNKORA_MAX_PLAYERS];
@@ -289,6 +290,7 @@ stock UpdateCashDisplay(playerid)
 stock ResetEconomyState(playerid)
 {
     gCash[playerid] = START_CASH;
+    gTransferableCash[playerid] = 0; // Starter grant cannot be transferred.
     gEnergy[playerid] = MAX_ENERGY;
     gWater[playerid] = 0;
     gJob[playerid] = JOB_NONE;
@@ -412,6 +414,7 @@ stock PerformWork(playerid)
 
     gLastWorkTick[playerid] = now;
     gCash[playerid] += salary;
+    gTransferableCash[playerid] += salary;
     gEarned[playerid] += salary;
     gEnergy[playerid] -= WORK_ENERGY_COST;
     UpdateCashDisplay(playerid);
@@ -441,6 +444,11 @@ stock BuyWater(playerid)
         SendClientMessage(playerid, COLOR_ERROR, "Water costs $35. Not enough cash.");
         return 1;
     }
+    // Spend the non-transferable starter allowance first.
+    // Purchases must not make starter cash transferable.
+    new starterCash = gCash[playerid] - gTransferableCash[playerid];
+    if (starterCash < WATER_PRICE)
+        gTransferableCash[playerid] -= WATER_PRICE - starterCash;
     gCash[playerid] -= WATER_PRICE;
     gWater[playerid]++;
     UpdateCashDisplay(playerid);
@@ -481,6 +489,11 @@ stock PayPlayer(playerid, target, amount)
         SendClientMessage(playerid, COLOR_ERROR, "Insufficient cash or invalid amount (1..50000).");
         return 1;
     }
+    if (gTransferableCash[playerid] < amount)
+    {
+        SendClientMessage(playerid, COLOR_ERROR, "Starter grant is non-transferable. Earn money using /work.");
+        return 1;
+    }
     if (gCash[target] > MAX_CASH - amount)
     {
         SendClientMessage(playerid, COLOR_ERROR, "Recipient wallet would exceed the cash limit.");
@@ -502,7 +515,9 @@ stock PayPlayer(playerid, target, amount)
         return 1;
     }
     gCash[playerid] -= amount;
+    gTransferableCash[playerid] -= amount;
     gCash[target] += amount;
+    gTransferableCash[target] += amount;
     gLastPayTick[playerid] = now;
     UpdateCashDisplay(playerid);
     UpdateCashDisplay(target);
@@ -583,7 +598,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
         new message[90];
         format(message, sizeof(message), "Messages this session: %d | Ignored slots: %d", gMessages[playerid], MAX_IGNORED_PLAYERS);
         SendClientMessage(playerid, COLOR_WHITE, message);
-        format(message, sizeof(message), "Wallet: $%d | Energy: %d/100 | Work earned: $%d", gCash[playerid], gEnergy[playerid], gEarned[playerid]);
+        format(message, sizeof(message), "Wallet: $%d | Transferable: $%d | Work earned: $%d", gCash[playerid], gTransferableCash[playerid], gEarned[playerid]);
         SendClientMessage(playerid, COLOR_ECONOMY, message);
         return 1;
     }
@@ -672,7 +687,7 @@ public OnPlayerCommandText(playerid, cmdtext[])
     if (Exact(cmdtext, "/balance"))
     {
         new message[125];
-        format(message, sizeof(message), "Wallet: $%d | Energy: %d/100 | Water: %d/%d.", gCash[playerid], gEnergy[playerid], gWater[playerid], MAX_WATER);
+        format(message, sizeof(message), "Wallet: $%d | Transferable: $%d | Energy: %d/100", gCash[playerid], gTransferableCash[playerid], gEnergy[playerid]);
         SendClientMessage(playerid, COLOR_ECONOMY, message);
         return 1;
     }
