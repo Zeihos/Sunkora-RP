@@ -6,6 +6,10 @@ on:
     paths:
       - 'server/**'
       - '.github/workflows/pawn-build.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/pawn-build.yml'
 
 permissions:
   contents: read
@@ -65,6 +69,13 @@ jobs:
           set -euo pipefail
           cd server
           bash BUILD-LINUX.sh
+      - name: Reject Pawn compiler warnings
+        shell: bash
+        run: |
+          if grep -E 'warning [0-9]{3}:' server/logs/compile-*.log; then
+            echo 'Pawn compilation produced warnings.' >&2
+            exit 1
+          fi
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
